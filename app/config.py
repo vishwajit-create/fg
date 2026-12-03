@@ -16,10 +16,22 @@ class Config:
             db_url = db_url.replace('postgresql://', 'postgresql+psycopg2://', 1)
 
         # Automatic IPv4 Pooler conversion for Supabase on IPv6-restricted hosts (like Render)
-        if 'db.ckgilqoqprkeutxvzmth.supabase.co' in db_url:
-            db_url = db_url.replace('@db.ckgilqoqprkeutxvzmth.supabase.co', '@aws-1-ap-northeast-1.pooler.supabase.com')
-            if '://postgres:' in db_url:
-                db_url = db_url.replace('://postgres:', '://postgres.ckgilqoqprkeutxvzmth:')
+        supabase_poolers = {
+            'db.bqlwldhatuphlruwlaug.supabase.co': (
+                'bqlwldhatuphlruwlaug',
+                'aws-1-ap-northeast-1.pooler.supabase.com',
+            ),
+            'db.ckgilqoqprkeutxvzmth.supabase.co': (
+                'ckgilqoqprkeutxvzmth',
+                'aws-1-ap-northeast-1.pooler.supabase.com',
+            ),
+        }
+        for direct_host, (project_ref, pooler_host) in supabase_poolers.items():
+            if direct_host in db_url:
+                db_url = db_url.replace(f'@{direct_host}', f'@{pooler_host}')
+                if '://postgres:' in db_url:
+                    db_url = db_url.replace('://postgres:', f'://postgres.{project_ref}:')
+                break
 
     SQLALCHEMY_DATABASE_URI = db_url or \
         'sqlite:///' + os.path.join(basedir, 'instance', 'csfms.db').replace('\\', '/')
