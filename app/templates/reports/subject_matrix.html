@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Subject-Wise Attendance Matrix{% endblock %}
+
+{% block content %}
+<!-- Print-only Official Letterhead -->
+<div class="print-only text-center mb-3 pb-2 border-bottom border-dark">
+  <h3 class="mb-0" style="font-family:Georgia,serif;">{{ institution_name }}</h3>
+  {% if institution_settings and institution_settings.address %}
+  <div class="small">{{ institution_settings.address }}</div>
+  {% endif %}
+  <h5 class="mt-2 mb-1">
+    {% if shortage_only %}Attendance Shortage / Detainee Notice (&lt; {{ threshold }}%){% else %}Subject-Wise Attendance Statement{% endif %}
+  </h5>
+  <div class="small">
+    Section: <strong>{{ selected_section.display_name if selected_section else 'All Sections' }}</strong>
+    &nbsp;|&nbsp; Period: <strong>{{ start }}</strong> to <strong>{{ end }}</strong>
+  </div>
+</div>
+
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 no-print">
+  <h1><i class="fa fa-th me-2"></i>Subject-Wise Attendance Matrix</h1>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+      <i class="fa fa-print me-1"></i> Print Notice
+    </button>
+    <a href="{{ url_for('reports.subject_matrix', start=start, end=end, section_id=section_id or '',
+                        shortage_only=('1' if shortage_only else ''), threshold=threshold, export='csv') }}"
+       class="btn btn-outline-success btn-sm">
+      <i class="fa fa-download me-1"></i> Export CSV
+    </a>
+  </div>
+</div>
+
+<form method="get" class="card card-body mb-4 py-3 no-print">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-2">
+      <label class="form-label">From</label>
+      <input type="date" name="start" class="form-control form-control-sm" value="{{ start }}">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">To</label>
+      <input type="date" name="end" class="form-control form-control-sm" value="{{ end }}">
+    </div>
+    <div class="col-12 col-md-3">
+      <label class="form-label">Section</label>
+      <select name="section_id" class="form-select form-select-sm">
+        <option value="">All Sections</option>
+        {% for s in sections %}
+        <option value="{{ s.id }}" {% if section_id == s.id %}selected{% endif %}>{{ s.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">Threshold (%)</label>
+      <input type="number" name="threshold" class="form-control form-control-sm" min="1" max="100" value="{{ threshold|int }}">
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" name="shortage_only" value="1" id="shortageCheck"
+               {% if shortage_only %}checked{% endif %}>
+        <label class="form-check-label small fw-semibold" for="shortageCheck">
+          Shortage (&lt;{{ threshold|int }}%) only
+        </label>
+      </div>
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-primary btn-sm">Generate</button>
+    </div>
+  </div>
+  <div class="mt-2 small text-muted">
+    Includes submitted &amp; locked registers. Approved leaves are {{ 'included in' if include_leave else 'excluded from' }} the denominator.
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-header">
+    {{ matrix_rows | length }} student(s) &mdash; {{ selected_section.display_name if selected_section else 'All Sections' }}
+  </div>
+  <div class="card-body p-0">
+    {% if matrix_rows %}
+    <div class="table-responsive">
+      <table class="table table-bordered table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Roll No.</th>
+            <th>Student Name</th>
+            {% for sub in subject_cols %}
+            <th class="text-center" title="{{ sub.title }}">{{ sub.code }}</th>
+            {% endfor %}
+            <th class="text-center">Present / Total</th>
+            <th class="text-center">Overall %</th>
+            <th class="text-center">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in matrix_rows %}
+          <tr>
+            <td class="font-monospace fw-semibold">
+              <a href="{{ url_for('students.detail', student_id=row.student_id) }}" class="text-decoration-none">
+                {{ row.roll_number }}
+              </a>
+            </td>
+            <td>{{ row.full_name }}</td>
+            {% for sub in subject_cols %}
+              {% set st = row.subjects.get(sub.id) %}
+              <td class="text-center small">
+                {% if st and st.percentage is not none %}
+                  <span class="{% if st.percentage < threshold %}text-danger fw-bold{% endif %}">
+                    {{ st.percentage }}%
+                  </span>
+                  <div class="text-muted" style="font-size:0.72rem;">({{ st.present }}/{{ st.effective_total }})</div>
+                {% else %}
+                  <span class="text-muted">&mdash;</span>
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="text-center">{{ row.overall.present }} / {{ row.overall.effective_total }}</td>
+            <td class="text-center fw-bold">
+              {% if row.overall.percentage is not none %}
+                {{ row.overall.percentage }}%
+              {% else %}
+                N/A
+              {% endif %}
+            </td>
+            <td class="text-center">
+              {% if row.overall.percentage is none %}
+                <span class="badge bg-secondary">N/A</span>
+              {% elif row.overall.percentage >= threshold %}
+                <span class="badge badge-present">Eligible</span>
+              {% elif row.overall.percentage >= 60 %}
+                <span class="badge badge-leave">Warning</span>
+              {% else %}
+                <span class="badge badge-absent">Shortage</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="p-4 text-center text-muted">
+      <i class="fa fa-inbox fa-2x d-block mb-2"></i>
+      No attendance records found for the selected criteria.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Print-only Official Signature Footer -->
+<div class="print-only mt-5 pt-4">
+  <div class="row text-center">
+    <div class="col-4">
+      <div class="border-top border-dark pt-1 mx-3 small">Class Coordinator / Mentor</div>
+    </div>
+    <div class="col-4">
+      <div class="border-top border-dark pt-1 mx-3 small">Head of Department (HOD)</div>
+    </div>
+    <div class="col-4">
+      <div class="border-top border-dark pt-1 mx-3 small">Principal / Dean Academics</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

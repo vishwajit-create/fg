@@ -324,3 +324,57 @@ body {
   .sidebar-open .sidebar-nav { width: var(--sidebar-w); }
   #content { width: 100%; }
 }
+
+/* ---- Print Stylesheet (Official Registers & Shortage Notices) ---- */
+.print-only { display: none; }
+
+@media print {
+  .navbar-top,
+  .sidebar-nav,
+  .no-print,
+  form.card,
+  .btn,
+  .pagination,
+  .alert-dismissible {
+    display: none !important;
+  }
+
+  #wrapper {
+    display: block !important;
+    padding-top: 0 !important;
+  }
+
+  #content,
+  .container-fluid {
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 11pt;
+  }
+
+  .card {
+    border: 1px solid #333 !important;
+    box-shadow: none !important;
+  }
+
+  .card-header {
+    background: #eee !important;
+    color: #000 !important;
+    border-bottom: 1px solid #333 !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .badge {
+    border: 1px solid #666;
+    color: #000 !important;
+    background: transparent !important;
+  }
+}

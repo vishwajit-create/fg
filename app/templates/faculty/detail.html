@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-header d-flex align-items-center gap-3">
   <a href="{{ url_for('faculty.index') }}" class="btn btn-sm btn-outline-secondary">
-    <i class="bi bi-arrow-left"></i>
+    <i class="fa fa-arrow-left"></i>
   </a>
   <h1>{{ member.full_name }}</h1>
   <span class="badge badge-{{ member.status }} ms-2">{{ member.status | title }}</span>
@@ -55,7 +55,7 @@
 {% if current_user.is_admin() %}
 <div class="mt-3 d-flex gap-2">
   <a href="{{ url_for('faculty.edit', faculty_id=member.id) }}" class="btn btn-primary btn-sm">
-    <i class="bi bi-pencil"></i> Edit
+    <i class="fa fa-pencil"></i> Edit
   </a>
   {% if member.status == 'active' %}
   <form method="post" action="{{ url_for('faculty.archive', faculty_id=member.id) }}"

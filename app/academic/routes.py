@@ -2,12 +2,61 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from app.extensions import db
 from app.models.academic import Department, Program, AcademicYear, Section, Subject
+from app.models.user import User
+from app.models.student import Student
+from app.models.audit import InstitutionSettings
 from app.utils.decorators import admin_required, super_admin_required
 from app.utils.audit import log_action
 from app.academic.forms import (DepartmentForm, ProgramForm, AcademicYearForm,
                                   SectionForm, SubjectForm)
 
 academic_bp = Blueprint('academic', __name__, url_prefix='/academic')
+
+
+def _cascade_delete_section(section):
+    Student.query.filter_by(section_id=section.id).update({'section_id': None})
+    for a in section.faculty_assignments.all():
+        db.session.delete(a)
+    for s in section.attendance_sessions.all():
+        db.session.delete(s)
+    for e in section.enrollments.all():
+        db.session.delete(e)
+    db.session.delete(section)
+
+
+def _cascade_delete_subject(subject):
+    for s in subject.attendance_sessions.all():
+        db.session.delete(s)
+    for a in subject.faculty_assignments.all():
+        db.session.delete(a)
+    db.session.delete(subject)
+
+
+def _cascade_delete_student(student):
+    for rec in student.attendance_records.all():
+        db.session.delete(rec)
+    for en in student.enrollments.all():
+        db.session.delete(en)
+    db.session.delete(student)
+
+
+def _cascade_delete_program(prog):
+    for sec in prog.sections.all():
+        _cascade_delete_section(sec)
+    for subj in prog.subjects.all():
+        _cascade_delete_subject(subj)
+    for st in prog.students.all():
+        _cascade_delete_student(st)
+    db.session.delete(prog)
+
+
+def _cascade_delete_faculty(member):
+    User.query.filter_by(faculty_id=member.id).update({'faculty_id': None})
+    for a in member.assignments.all():
+        db.session.delete(a)
+    for s in member.attendance_sessions.all():
+        db.session.delete(s)
+    db.session.delete(member)
 
 
 # ---- Departments ----
@@ -110,6 +159,34 @@ def add_program():
     return render_template('academic/program_form.html', form=form, title='Add Program')
 
 
+@academic_bp.route('/programs/<int:prog_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_program(prog_id):
+    prog = Program.query.get_or_404(prog_id)
+    form = ProgramForm(obj=prog)
+    form.department_id.choices = [
+        (d.id, d.name) for d in Department.query.filter_by(active=True).order_by(Department.name).all()
+    ]
+    if form.validate_on_submit():
+        existing = Program.query.filter(
+            db.func.lower(Program.code) == form.code.data.strip().lower(),
+            Program.id != prog_id
+        ).first()
+        if existing:
+            flash(f'Program code "{form.code.data}" is already used.', 'danger')
+        else:
+            prog.code = form.code.data.strip().upper()
+            prog.name = form.name.data.strip()
+            prog.department_id = form.department_id.data
+            prog.duration_years = form.duration_years.data
+            log_action(current_user.id, 'update', 'program', prog.id, f'Updated program {prog.code}')
+            db.session.commit()
+            flash('Program updated.', 'success')
+            return redirect(url_for('academic.programs'))
+    return render_template('academic/program_form.html', form=form, title='Edit Program', prog=prog)
+
+
 # ---- Academic Years ----
 
 @academic_bp.route('/years')
@@ -141,6 +218,33 @@ def add_academic_year():
             flash(f'Academic year "{year.label}" created.', 'success')
             return redirect(url_for('academic.academic_years'))
     return render_template('academic/year_form.html', form=form, title='Add Academic Year')
+
+
+@academic_bp.route('/years/<int:year_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_academic_year(year_id):
+    year = AcademicYear.query.get_or_404(year_id)
+    form = AcademicYearForm(obj=year)
+    if form.validate_on_submit():
+        existing = AcademicYear.query.filter(
+            AcademicYear.label == form.label.data.strip(),
+            AcademicYear.id != year_id
+        ).first()
+        if existing:
+            flash(f'Academic year "{form.label.data}" already exists.', 'danger')
+        elif form.end_date.data < form.start_date.data:
+            flash('End date must be on or after start date.', 'danger')
+        else:
+            year.label = form.label.data.strip()
+            year.start_date = form.start_date.data
+            year.end_date = form.end_date.data
+            year.active = form.active.data
+            log_action(current_user.id, 'update', 'academic_year', year.id, f'Updated academic year {year.label}')
+            db.session.commit()
+            flash('Academic year updated.', 'success')
+            return redirect(url_for('academic.academic_years'))
+    return render_template('academic/year_form.html', form=form, title='Edit Academic Year', year=year)
 
 
 # ---- Sections ----
@@ -182,6 +286,34 @@ def add_section():
     return render_template('academic/section_form.html', form=form, title='Add Section')
 
 
+@academic_bp.route('/sections/<int:section_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_section(section_id):
+    section = Section.query.get_or_404(section_id)
+    form = SectionForm(obj=section)
+    form.program_id.choices = [
+        (p.id, p.name) for p in Program.query.filter_by(active=True).order_by(Program.name).all()
+    ]
+    form.academic_year_id.choices = [
+        (y.id, y.label) for y in AcademicYear.query.order_by(AcademicYear.start_date.desc()).all()
+    ]
+    if form.validate_on_submit():
+        section.program_id = form.program_id.data
+        section.academic_year_id = form.academic_year_id.data
+        section.semester = form.semester.data
+        section.section_name = form.section_name.data.strip().upper()
+        try:
+            log_action(current_user.id, 'update', 'section', section.id, f'Updated section {section.display_name}')
+            db.session.commit()
+            flash('Section updated.', 'success')
+            return redirect(url_for('academic.sections'))
+        except Exception:
+            db.session.rollback()
+            flash('A section with that program, year, semester, and name already exists.', 'danger')
+    return render_template('academic/section_form.html', form=form, title='Edit Section', section=section)
+
+
 # ---- Subjects ----
 
 @academic_bp.route('/subjects')
@@ -221,6 +353,35 @@ def add_subject():
     return render_template('academic/subject_form.html', form=form, title='Add Subject')
 
 
+@academic_bp.route('/subjects/<int:subject_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_subject(subject_id):
+    subj = Subject.query.get_or_404(subject_id)
+    form = SubjectForm(obj=subj)
+    form.program_id.choices = [
+        (p.id, p.name) for p in Program.query.filter_by(active=True).order_by(Program.name).all()
+    ]
+    if form.validate_on_submit():
+        existing = Subject.query.filter(
+            db.func.lower(Subject.code) == form.code.data.strip().lower(),
+            Subject.id != subject_id
+        ).first()
+        if existing:
+            flash(f'Subject code "{form.code.data}" is already used.', 'danger')
+        else:
+            subj.code = form.code.data.strip().upper()
+            subj.title = form.title.data.strip()
+            subj.program_id = form.program_id.data
+            subj.semester = form.semester.data if form.semester.data else None
+            subj.credits = form.credits.data
+            log_action(current_user.id, 'update', 'subject', subj.id, f'Updated subject {subj.code}')
+            db.session.commit()
+            flash('Subject updated.', 'success')
+            return redirect(url_for('academic.subjects'))
+    return render_template('academic/subject_form.html', form=form, title='Edit Subject', subj=subj)
+
+
 # ---- Super Admin Delete Routes ----
 
 @academic_bp.route('/departments/<int:dept_id>/delete', methods=['POST'])
@@ -228,43 +389,11 @@ def add_subject():
 @super_admin_required
 def delete_department(dept_id):
     dept = Department.query.get_or_404(dept_id)
-    
-    # Cascade clean faculty members in this department
     for member in dept.faculty_members.all():
-        User.query.filter_by(faculty_id=member.id).update({'faculty_id': None})
-        for a in member.assignments.all():
-            db.session.delete(a)
-        for s in member.attendance_sessions.all():
-            db.session.delete(s)
-        db.session.delete(member)
-
-    # Cascade clean programs under this department
+        _cascade_delete_faculty(member)
     for prog in dept.programs.all():
-        for sec in prog.sections.all():
-            Student.query.filter_by(section_id=sec.id).update({'section_id': None})
-            for a in sec.faculty_assignments.all():
-                db.session.delete(a)
-            for s in sec.attendance_sessions.all():
-                db.session.delete(s)
-            for e in sec.enrollments.all():
-                db.session.delete(e)
-            db.session.delete(sec)
+        _cascade_delete_program(prog)
 
-        for subj in prog.subjects.all():
-            for s in subj.attendance_sessions.all():
-                db.session.delete(s)
-            for a in subj.faculty_assignments.all():
-                db.session.delete(a)
-            db.session.delete(subj)
-
-        for st in prog.students.all():
-            for rec in st.attendance_records.all():
-                db.session.delete(rec)
-            for en in st.enrollments.all():
-                db.session.delete(en)
-            db.session.delete(st)
-        db.session.delete(prog)
-    
     code = dept.code
     name = dept.name
     log_action(current_user.id, 'delete', 'department', dept.id, f'Deleted department {code} ({name}) and cascaded related records')
@@ -279,35 +408,11 @@ def delete_department(dept_id):
 @super_admin_required
 def delete_program(prog_id):
     prog = Program.query.get_or_404(prog_id)
-    
-    for sec in prog.sections.all():
-        Student.query.filter_by(section_id=sec.id).update({'section_id': None})
-        for a in sec.faculty_assignments.all():
-            db.session.delete(a)
-        for s in sec.attendance_sessions.all():
-            db.session.delete(s)
-        for e in sec.enrollments.all():
-            db.session.delete(e)
-        db.session.delete(sec)
-
-    for subj in prog.subjects.all():
-        for s in subj.attendance_sessions.all():
-            db.session.delete(s)
-        for a in subj.faculty_assignments.all():
-            db.session.delete(a)
-        db.session.delete(subj)
-
-    for st in prog.students.all():
-        for rec in st.attendance_records.all():
-            db.session.delete(rec)
-        for en in st.enrollments.all():
-            db.session.delete(en)
-        db.session.delete(st)
-    
     code = prog.code
     name = prog.name
-    log_action(current_user.id, 'delete', 'program', prog.id, f'Deleted program {code} ({name}) and cascaded related records')
-    db.session.delete(prog)
+    prog_id_val = prog.id
+    _cascade_delete_program(prog)
+    log_action(current_user.id, 'delete', 'program', prog_id_val, f'Deleted program {code} ({name}) and cascaded related records')
     db.session.commit()
     flash(f'Program "{name}" ({code}) and its related records have been deleted.', 'success')
     return redirect(url_for('academic.programs'))
@@ -318,23 +423,12 @@ def delete_program(prog_id):
 @super_admin_required
 def delete_academic_year(year_id):
     year = AcademicYear.query.get_or_404(year_id)
-    
-    from app.models.audit import InstitutionSettings
     InstitutionSettings.query.filter_by(academic_year_id=year.id).update({'academic_year_id': None})
-
     for sec in year.sections.all():
-        Student.query.filter_by(section_id=sec.id).update({'section_id': None})
-        for a in sec.faculty_assignments.all():
-            db.session.delete(a)
-        for s in sec.attendance_sessions.all():
-            db.session.delete(s)
-        for e in sec.enrollments.all():
-            db.session.delete(e)
-        db.session.delete(sec)
-
+        _cascade_delete_section(sec)
     for fa in year.faculty_assignments.all():
         db.session.delete(fa)
-    
+
     label = year.label
     log_action(current_user.id, 'delete', 'academic_year', year.id, f'Deleted academic year {label} and cascaded related records')
     db.session.delete(year)
@@ -348,21 +442,10 @@ def delete_academic_year(year_id):
 @super_admin_required
 def delete_section(section_id):
     section = Section.query.get_or_404(section_id)
-    
-    # Detach students from this section
-    Student.query.filter_by(section_id=section.id).update({'section_id': None})
-    
-    # Cascade delete enrollments, faculty assignments and attendance sessions
-    for e in section.enrollments.all():
-        db.session.delete(e)
-    for a in section.faculty_assignments.all():
-        db.session.delete(a)
-    for s in section.attendance_sessions.all():
-        db.session.delete(s)
-    
     display_name = section.display_name
-    log_action(current_user.id, 'delete', 'section', section.id, f'Deleted section {display_name}')
-    db.session.delete(section)
+    sec_id_val = section.id
+    _cascade_delete_section(section)
+    log_action(current_user.id, 'delete', 'section', sec_id_val, f'Deleted section {display_name}')
     db.session.commit()
     flash(f'Section "{display_name}" has been deleted.', 'success')
     return redirect(url_for('academic.sections'))
@@ -373,17 +456,11 @@ def delete_section(section_id):
 @super_admin_required
 def delete_subject(subject_id):
     subject = Subject.query.get_or_404(subject_id)
-    
-    # Cascade delete any attendance sessions and faculty assignments for this subject
-    for s in subject.attendance_sessions.all():
-        db.session.delete(s)
-    for a in subject.faculty_assignments.all():
-        db.session.delete(a)
-    
     code = subject.code
     title = subject.title
-    log_action(current_user.id, 'delete', 'subject', subject.id, f'Deleted subject {code} ({title})')
-    db.session.delete(subject)
+    subj_id_val = subject.id
+    _cascade_delete_subject(subject)
+    log_action(current_user.id, 'delete', 'subject', subj_id_val, f'Deleted subject {code} ({title})')
     db.session.commit()
     flash(f'Subject "{code} - {title}" has been deleted.', 'success')
     return redirect(url_for('academic.subjects'))

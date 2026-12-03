@@ -3,14 +3,14 @@
 
 {% block content %}
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-  <h1><i class="bi bi-person-badge me-2"></i>Faculty Register</h1>
+  <h1><i class="fa fa-id-card-o me-2"></i>Faculty Register</h1>
   {% if current_user.is_admin() %}
   <div class="d-flex gap-2">
     <a href="{{ url_for('faculty.add') }}" class="btn btn-primary btn-sm">
-      <i class="bi bi-person-plus-fill"></i> Add Faculty
+      <i class="fa fa-user-plus"></i> Add Faculty
     </a>
     <a href="{{ url_for('faculty.assignments') }}" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-diagram-3"></i> Assignments
+      <i class="fa fa-tasks"></i> Assignments
     </a>
   </div>
   {% endif %}
@@ -95,9 +95,36 @@
         </tbody>
       </table>
     </div>
+    {% if faculty_list.pages > 1 %}
+    <div class="d-flex justify-content-center py-3">
+      <nav aria-label="Faculty pagination">
+        <ul class="pagination pagination-sm mb-0">
+          {% if faculty_list.has_prev %}
+          <li class="page-item">
+            <a class="page-link" href="{{ url_for('faculty.index', page=faculty_list.prev_num, q=q, dept_id=dept_id, status=status) }}">&laquo;</a>
+          </li>
+          {% endif %}
+          {% for num in faculty_list.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+            {% if num %}
+            <li class="page-item {% if num == faculty_list.page %}active{% endif %}">
+              <a class="page-link" href="{{ url_for('faculty.index', page=num, q=q, dept_id=dept_id, status=status) }}">{{ num }}</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+            {% endif %}
+          {% endfor %}
+          {% if faculty_list.has_next %}
+          <li class="page-item">
+            <a class="page-link" href="{{ url_for('faculty.index', page=faculty_list.next_num, q=q, dept_id=dept_id, status=status) }}">&raquo;</a>
+          </li>
+          {% endif %}
+        </ul>
+      </nav>
+    </div>
+    {% endif %}
     {% else %}
     <div class="p-4 text-center text-muted">
-      <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+      <i class="fa fa-inbox fa-2x d-block mb-2"></i>
       No faculty members found.
     </div>
     {% endif %}

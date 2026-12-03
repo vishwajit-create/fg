@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="page-header d-flex align-items-center justify-content-between">
-  <h1><i class="bi bi-table me-2"></i>Students Report</h1>
+  <h1><i class="fa fa-table me-2"></i>Students Report</h1>
 </div>
 
 <form method="get" class="card card-body mb-4 py-3">
@@ -31,7 +31,7 @@
     <div class="col-auto">
       <a href="{{ url_for('reports.students_report', program_id=program_id or '', status=status, export='csv') }}"
          class="btn btn-outline-success btn-sm">
-        <i class="bi bi-download"></i> Export CSV
+        <i class="fa fa-download"></i> Export CSV
       </a>
     </div>
   </div>

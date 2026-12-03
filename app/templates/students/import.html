@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Bulk Import Students{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+  <div class="d-flex align-items-center gap-3">
+    <a href="{{ url_for('students.index') }}" class="btn btn-sm btn-outline-secondary">
+      <i class="fa fa-arrow-left"></i>
+    </a>
+    <h1><i class="fa fa-upload me-2"></i>Bulk Import Students (CSV)</h1>
+  </div>
+  <a href="{{ url_for('students.import_template') }}" class="btn btn-outline-success btn-sm">
+    <i class="fa fa-download me-1"></i> Download Sample CSV
+  </a>
+</div>
+
+<div class="row g-4">
+  <div class="col-12 col-lg-7">
+    <div class="card">
+      <div class="card-header">Upload Student Roster CSV</div>
+      <div class="card-body p-4">
+        <form method="post" enctype="multipart/form-data" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            {{ form.csv_file.label(class="form-label") }}
+            {{ form.csv_file(class="form-control" + (" is-invalid" if form.csv_file.errors else ""), accept=".csv") }}
+            {% for e in form.csv_file.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            <div class="form-text">
+              Required columns: <code>roll_number</code>, <code>full_name</code>. Optional: <code>program_code</code>, <code>section_name</code>, <code>semester</code>, <code>email</code>, <code>phone</code>, <code>gender</code>, <code>admission_date</code> (YYYY-MM-DD).
+            </div>
+          </div>
+
+          <div class="mb-3">
+            {{ form.default_program_id.label(class="form-label") }}
+            {{ form.default_program_id(class="form-select") }}
+          </div>
+
+          <div class="mb-4">
+            {{ form.default_section_id.label(class="form-label") }}
+            {{ form.default_section_id(class="form-select") }}
+          </div>
+
+          <div class="d-flex gap-2">
+            {{ form.submit(class="btn btn-primary") }}
+            <a href="{{ url_for('students.index') }}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-5">
+    <div class="card">
+      <div class="card-header">CSV Format Guide</div>
+      <div class="card-body small">
+        <p class="mb-2">Use Excel / Google Sheets and export as <strong>CSV (UTF-8)</strong>.</p>
+        <ul class="mb-2">
+          <li><strong>Duplicate roll numbers</strong> already in the system are safely skipped.</li>
+          <li>If <code>program_code</code> matches an active program (e.g. <code>BTECH-CSE</code>), it links automatically.</li>
+          <li>If a matching section is found or a Fallback Section is chosen, an active <strong>Enrollment</strong> is created automatically.</li>
+        </ul>
+      </div>
+    </div>
+
+    {% if report %}
+    <div class="card mt-3">
+      <div class="card-header">Import Summary</div>
+      <div class="card-body">
+        <p class="mb-2">
+          <span class="badge bg-success me-1">Imported: {{ report.imported }}</span>
+          <span class="badge bg-warning text-dark">Skipped: {{ report.skipped | length }}</span>
+        </p>
+        {% if report.skipped %}
+        <ul class="small text-danger mb-0" style="max-height:220px; overflow-y:auto;">
+          {% for msg in report.skipped %}
+          <li>{{ msg }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

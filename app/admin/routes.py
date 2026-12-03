@@ -4,10 +4,11 @@ from flask_login import login_required, current_user
 from app.extensions import db
 from app.models.user import User, Role
 from app.models.faculty import Faculty
-from app.models.audit import AuditLog
+from app.models.academic import AcademicYear
+from app.models.audit import AuditLog, InstitutionSettings
 from app.utils.decorators import admin_required, roles_required
 from app.utils.audit import log_action
-from app.admin.forms import UserCreateForm, UserEditForm
+from app.admin.forms import UserCreateForm, UserEditForm, InstitutionSettingsForm
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -66,17 +67,75 @@ def edit_user(user_id):
     form = UserEditForm(obj=user)
     form.role_id.choices = [(r.id, r.name.replace('_', ' ').title())
                              for r in Role.query.order_by(Role.name).all()]
+    form.faculty_id.choices = [(0, '-- Not Linked --')] + [
+        (f.id, f'{f.full_name} ({f.employee_id})')
+        for f in Faculty.query.order_by(Faculty.full_name).all()
+    ]
+    if request.method == 'GET':
+        form.faculty_id.data = user.faculty_id or 0
 
     if form.validate_on_submit():
+        new_email = form.email.data.strip().lower()
+        existing_email = User.query.filter(
+            db.func.lower(User.email) == new_email,
+            User.id != user.id
+        ).first()
+        if existing_email:
+            flash('That email is already registered to another user.', 'danger')
+            return render_template('admin/user_form.html', form=form, title='Edit User', user=user)
+
+        user.email = new_email
         user.role_id = form.role_id.data
+        user.faculty_id = form.faculty_id.data if form.faculty_id.data else None
         user.active = form.active.data
+        user.must_change_password = form.must_change_password.data
+        pw_note = ''
+        if form.new_password.data:
+            user.set_password(form.new_password.data)
+            pw_note = ' password_reset=True'
         log_action(current_user.id, 'update_user', 'user', user.id,
-                   f'Updated user {user.username} active={user.active}')
+                   f'Updated user {user.username} active={user.active}{pw_note}')
         db.session.commit()
         flash('User updated.', 'success')
         return redirect(url_for('admin.users'))
 
     return render_template('admin/user_form.html', form=form, title='Edit User', user=user)
+
+
+@admin_bp.route('/settings', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def settings():
+    inst = InstitutionSettings.query.first()
+    if not inst:
+        inst = InstitutionSettings(institution_name='Shri Phanishwar Nath Renu Engineering College, Araria')
+        db.session.add(inst)
+        db.session.commit()
+
+    form = InstitutionSettingsForm(obj=inst)
+    form.academic_year_id.choices = [(0, '-- Not Set --')] + [
+        (y.id, y.label) for y in AcademicYear.query.order_by(AcademicYear.start_date.desc()).all()
+    ]
+    if request.method == 'GET':
+        form.academic_year_id.data = inst.academic_year_id or 0
+
+    if form.validate_on_submit():
+        inst.institution_name = form.institution_name.data.strip()
+        inst.short_name = form.short_name.data.strip() if form.short_name.data else None
+        inst.address = form.address.data.strip() if form.address.data else None
+        inst.phone = form.phone.data.strip() if form.phone.data else None
+        inst.email = form.email.data.strip() if form.email.data else None
+        inst.website = form.website.data.strip() if form.website.data else None
+        inst.academic_year_id = form.academic_year_id.data if form.academic_year_id.data else None
+        inst.attendance_edit_window_hours = form.attendance_edit_window_hours.data
+        inst.leave_counts_in_denominator = form.leave_counts_in_denominator.data
+        log_action(current_user.id, 'update_settings', 'institution_settings', inst.id,
+                   f'Updated institution settings ({inst.institution_name})')
+        db.session.commit()
+        flash('Institution settings saved.', 'success')
+        return redirect(url_for('admin.settings'))
+
+    return render_template('admin/settings.html', form=form)
 
 
 def _generate_temp_password():

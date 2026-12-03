@@ -1,4 +1,5 @@
 from flask_wtf import FlaskForm
+from flask_wtf.file import FileField, FileRequired, FileAllowed
 from wtforms import StringField, SelectField, DateField, TelField, SubmitField
 from wtforms.validators import DataRequired, Length, Optional, Email
 
@@ -15,3 +16,16 @@ class StudentForm(FlaskForm):
     ], validators=[Optional()])
     admission_date = DateField('Admission Date *', validators=[DataRequired()])
     submit = SubmitField('Save Student')
+
+
+class StudentImportForm(FlaskForm):
+    csv_file = FileField(
+        'CSV File *',
+        validators=[
+            FileRequired(message='Please select a CSV file to upload.'),
+            FileAllowed(['csv'], 'Only .csv files are allowed.'),
+        ],
+    )
+    default_program_id = SelectField('Fallback Program (if blank in CSV)', coerce=int, validators=[Optional()])
+    default_section_id = SelectField('Fallback Section (if blank in CSV)', coerce=int, validators=[Optional()])
+    submit = SubmitField('Upload & Import Students')

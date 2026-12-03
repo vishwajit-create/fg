@@ -2,8 +2,8 @@
 {% block title %}Academic Years{% endblock %}
 {% block content %}
 <div class="page-header d-flex align-items-center justify-content-between">
-  <h1><i class="bi bi-calendar3 me-2"></i>Academic Years</h1>
-  <a href="{{ url_for('academic.add_academic_year') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Year</a>
+  <h1><i class="fa fa-calendar me-2"></i>Academic Years</h1>
+  <a href="{{ url_for('academic.add_academic_year') }}" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> Add Year</a>
 </div>
 <div class="card"><div class="card-body p-0">
 {% if years %}
@@ -17,6 +17,7 @@
     <td>{{ y.end_date }}</td>
     <td>{% if y.active %}<span class="badge bg-success">Yes</span>{% else %}—{% endif %}</td>
     <td class="text-end">
+      <a href="{{ url_for('academic.edit_academic_year', year_id=y.id) }}" class="btn btn-sm btn-outline-primary">Edit</a>
       {% if current_user.is_super_admin() %}
       <form method="post" action="{{ url_for('academic.delete_academic_year', year_id=y.id) }}" class="d-inline"
             onsubmit="return confirm('Are you sure you want to permanently delete academic year {{ y.label }}?');">
@@ -25,8 +26,6 @@
           <i class="fa fa-trash"></i> Delete
         </button>
       </form>
-      {% else %}
-      <span class="text-muted small">—</span>
       {% endif %}
     </td>
   </tr>

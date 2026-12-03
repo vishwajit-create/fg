@@ -123,13 +123,21 @@
 
       <li class="nav-section">Reports</li>
       <li class="nav-item">
-        <a class="nav-link" href="{{ url_for('reports.attendance_report') }}">
+        <a class="nav-link {% if request.endpoint == 'reports.attendance_report' %}active{% endif %}"
+           href="{{ url_for('reports.attendance_report') }}">
           <i class="fa fa-bar-chart nav-icon"></i> Attendance Report
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {% if request.endpoint == 'reports.subject_matrix' %}active{% endif %}"
+           href="{{ url_for('reports.subject_matrix') }}">
+          <i class="fa fa-th nav-icon"></i> Subject Matrix / &lt;75%
         </a>
       </li>
       {% if current_user.is_admin() or current_user.is_dept_head() %}
       <li class="nav-item">
-        <a class="nav-link" href="{{ url_for('reports.students_report') }}">
+        <a class="nav-link {% if request.endpoint == 'reports.students_report' %}active{% endif %}"
+           href="{{ url_for('reports.students_report') }}">
           <i class="fa fa-table nav-icon"></i> Students Report
         </a>
       </li>
@@ -138,12 +146,20 @@
       {% if current_user.is_admin() %}
       <li class="nav-section">Administration</li>
       <li class="nav-item">
-        <a class="nav-link" href="{{ url_for('admin.users') }}">
+        <a class="nav-link {% if request.endpoint and 'admin.users' in request.endpoint %}active{% endif %}"
+           href="{{ url_for('admin.users') }}">
           <i class="fa fa-lock nav-icon"></i> User Accounts
         </a>
       </li>
       <li class="nav-item">
-        <a class="nav-link" href="{{ url_for('admin.audit_log') }}">
+        <a class="nav-link {% if request.endpoint == 'admin.settings' %}active{% endif %}"
+           href="{{ url_for('admin.settings') }}">
+          <i class="fa fa-cog nav-icon"></i> Institution Settings
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {% if request.endpoint == 'admin.audit_log' %}active{% endif %}"
+           href="{{ url_for('admin.audit_log') }}">
           <i class="fa fa-history nav-icon"></i> Audit Log
         </a>
       </li>

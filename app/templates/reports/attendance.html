@@ -2,12 +2,29 @@
 {% block title %}Attendance Report{% endblock %}
 
 {% block content %}
-<div class="page-header d-flex align-items-center justify-content-between">
-  <h1><i class="bi bi-bar-chart-line me-2"></i>Attendance Report</h1>
+<!-- Print-only Official Letterhead -->
+<div class="print-only text-center mb-3 pb-2 border-bottom border-dark">
+  <h3 class="mb-0" style="font-family:Georgia,serif;">{{ institution_name }}</h3>
+  <h5 class="mt-1 mb-0">Attendance Summary Report ({{ start }} to {{ end }})</h5>
+</div>
+
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 no-print">
+  <h1><i class="fa fa-bar-chart me-2"></i>Attendance Report</h1>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+      <i class="fa fa-print me-1"></i> Print
+    </button>
+    <a href="{{ url_for('reports.attendance_report', start=start, end=end,
+                        section_id=section_id or '', subject_id=subject_id or '',
+                        shortage_only=('1' if shortage_only else ''), threshold=threshold, export='csv') }}"
+       class="btn btn-outline-success btn-sm">
+      <i class="fa fa-download me-1"></i> Export CSV
+    </a>
+  </div>
 </div>
 
 <!-- Filter form -->
-<form method="get" class="card card-body mb-4 py-3">
+<form method="get" class="card card-body mb-4 py-3 no-print">
   <div class="row g-2 align-items-end">
     <div class="col-6 col-md-2">
       <label class="form-label">From</label>
@@ -35,19 +52,20 @@
         {% endfor %}
       </select>
     </div>
+    <div class="col-6 col-md-2">
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" name="shortage_only" value="1" id="attShortageCheck"
+               {% if shortage_only %}checked{% endif %}>
+        <label class="form-check-label small fw-semibold" for="attShortageCheck">&lt;{{ threshold|int }}% only</label>
+      </div>
+    </div>
     <div class="col-auto">
       <button type="submit" class="btn btn-outline-primary btn-sm">Generate</button>
     </div>
-    <div class="col-auto">
-      <a href="{{ url_for('reports.attendance_report', start=start, end=end,
-                          section_id=section_id or '', subject_id=subject_id or '', export='csv') }}"
-         class="btn btn-outline-success btn-sm">
-        <i class="bi bi-download"></i> Export CSV
-      </a>
-    </div>
   </div>
   <div class="mt-2 small text-muted">
-    Showing submitted registers from <strong>{{ start }}</strong> to <strong>{{ end }}</strong>.
+    Showing submitted &amp; locked registers from <strong>{{ start }}</strong> to <strong>{{ end }}</strong>.
+    Approved leaves are {{ 'included in' if include_leave else 'excluded from' }} the denominator.
   </div>
 </form>
 
@@ -61,18 +79,24 @@
           <tr>
             <th>Roll No.</th>
             <th>Student Name</th>
-            <th class="text-center">Total Sessions</th>
+            <th class="text-center">Effective Classes</th>
             <th class="text-center">Present</th>
+            <th class="text-center">Absent</th>
+            <th class="text-center">Leave</th>
             <th class="text-center">Attendance %</th>
           </tr>
         </thead>
         <tbody>
           {% for r in report_rows | sort(attribute='roll_number') %}
           <tr>
-            <td class="font-monospace fw-semibold">{{ r.roll_number }}</td>
+            <td class="font-monospace fw-semibold">
+              <a href="{{ url_for('students.detail', student_id=r.student_id) }}" class="text-decoration-none">{{ r.roll_number }}</a>
+            </td>
             <td>{{ r.full_name }}</td>
             <td class="text-center">{{ r.total_sessions }}</td>
             <td class="text-center">{{ r.present_count }}</td>
+            <td class="text-center">{{ r.absent_count }}</td>
+            <td class="text-center">{{ r.leave_count }}</td>
             <td class="text-center">
               {% if r.percentage is not none %}
                 {% if r.percentage >= 75 %}
@@ -93,8 +117,8 @@
     </div>
     {% else %}
     <div class="p-4 text-center text-muted">
-      <i class="bi bi-inbox fs-2 d-block mb-2"></i>
-      No submitted attendance records found for the selected filters and date range.
+      <i class="fa fa-inbox fa-2x d-block mb-2"></i>
+      No submitted or locked attendance records found for the selected filters and date range.
     </div>
     {% endif %}
   </div>

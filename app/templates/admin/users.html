@@ -37,7 +37,12 @@
           {% for u in users.items %}
           <tr>
             <td class="fw-semibold">{{ u.username }}</td>
-            <td>{{ u.email }}</td>
+            <td>
+              {{ u.email }}
+              {% if u.needs_profile_setup() %}
+              <span class="badge bg-warning text-dark ms-1">Pending Setup</span>
+              {% endif %}
+            </td>
             <td>{{ u.role.name.replace('_',' ').title() if u.role else '—' }}</td>
             <td>
               {% if u.active %}
@@ -58,6 +63,29 @@
         </tbody>
       </table>
     </div>
+    {% if users.pages > 1 %}
+    <div class="d-flex justify-content-center py-3">
+      <nav aria-label="Users pagination">
+        <ul class="pagination pagination-sm mb-0">
+          {% if users.has_prev %}
+          <li class="page-item"><a class="page-link" href="{{ url_for('admin.users', page=users.prev_num) }}">&laquo;</a></li>
+          {% endif %}
+          {% for num in users.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+            {% if num %}
+            <li class="page-item {% if num == users.page %}active{% endif %}">
+              <a class="page-link" href="{{ url_for('admin.users', page=num) }}">{{ num }}</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+            {% endif %}
+          {% endfor %}
+          {% if users.has_next %}
+          <li class="page-item"><a class="page-link" href="{{ url_for('admin.users', page=users.next_num) }}">&raquo;</a></li>
+          {% endif %}
+        </ul>
+      </nav>
+    </div>
+    {% endif %}
     {% else %}
     <div class="p-4 text-center text-muted">No user accounts found.</div>
     {% endif %}

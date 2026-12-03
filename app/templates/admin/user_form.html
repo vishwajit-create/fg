@@ -4,9 +4,9 @@
 {% block content %}
 <div class="page-header d-flex align-items-center gap-3">
   <a href="{{ url_for('admin.users') }}" class="btn btn-sm btn-outline-secondary">
-    <i class="bi bi-arrow-left"></i>
+    <i class="fa fa-arrow-left"></i>
   </a>
-  <h1>{{ title }}</h1>
+  <h1>{{ title }}{% if user is defined %}: {{ user.username }}{% endif %}</h1>
 </div>
 
 <div class="row justify-content-center">
@@ -23,11 +23,15 @@
             {{ form.username(class="form-control" + (" is-invalid" if form.username.errors else "")) }}
             {% for e in form.username.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
           </div>
+          {% endif %}
+
           <div class="mb-3">
             {{ form.email.label(class="form-label") }}
             {{ form.email(class="form-control" + (" is-invalid" if form.email.errors else ""), type="email") }}
             {% for e in form.email.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
           </div>
+
+          {% if form.password is defined %}
           <div class="mb-3">
             {{ form.password.label(class="form-label") }}
             {{ form.password(class="form-control" + (" is-invalid" if form.password.errors else ""), type="password") }}
@@ -38,16 +42,32 @@
             {{ form.confirm_password(class="form-control" + (" is-invalid" if form.confirm_password.errors else ""), type="password") }}
             {% for e in form.confirm_password.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
           </div>
-          <div class="mb-3">
-            {{ form.faculty_id.label(class="form-label") }}
-            {{ form.faculty_id(class="form-select") }}
-          </div>
           {% endif %}
 
           <div class="mb-3">
             {{ form.role_id.label(class="form-label") }}
             {{ form.role_id(class="form-select") }}
           </div>
+
+          <div class="mb-3">
+            {{ form.faculty_id.label(class="form-label") }}
+            {{ form.faculty_id(class="form-select") }}
+          </div>
+
+          {% if form.new_password is defined %}
+          <div class="mb-3">
+            {{ form.new_password.label(class="form-label") }}
+            {{ form.new_password(class="form-control" + (" is-invalid" if form.new_password.errors else ""), type="password", placeholder="Leave blank to keep existing password") }}
+            {% for e in form.new_password.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+          </div>
+          {% endif %}
+
+          {% if form.must_change_password is defined %}
+          <div class="mb-2 form-check">
+            {{ form.must_change_password(class="form-check-input") }}
+            {{ form.must_change_password.label(class="form-check-label") }}
+          </div>
+          {% endif %}
 
           {% if form.active is defined %}
           <div class="mb-3 form-check">

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Institution Settings{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex align-items-center justify-content-between">
+  <h1><i class="fa fa-cog me-2"></i>Institution Settings</h1>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="card">
+      <div class="card-header">College Profile &amp; Attendance Policy</div>
+      <div class="card-body p-4">
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+
+          <div class="row g-3">
+            <div class="col-12 col-md-8">
+              {{ form.institution_name.label(class="form-label") }}
+              {{ form.institution_name(class="form-control" + (" is-invalid" if form.institution_name.errors else "")) }}
+              {% for e in form.institution_name.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+              {{ form.short_name.label(class="form-label") }}
+              {{ form.short_name(class="form-control", placeholder="e.g. SPNREC") }}
+            </div>
+            <div class="col-12">
+              {{ form.address.label(class="form-label") }}
+              {{ form.address(class="form-control", rows=2, placeholder="College campus address for printed notices & registers") }}
+            </div>
+            <div class="col-12 col-md-4">
+              {{ form.phone.label(class="form-label") }}
+              {{ form.phone(class="form-control") }}
+            </div>
+            <div class="col-12 col-md-4">
+              {{ form.email.label(class="form-label") }}
+              {{ form.email(class="form-control" + (" is-invalid" if form.email.errors else ""), type="email") }}
+              {% for e in form.email.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+              {{ form.website.label(class="form-label") }}
+              {{ form.website(class="form-control") }}
+            </div>
+
+            <div class="col-12 col-md-6">
+              {{ form.academic_year_id.label(class="form-label") }}
+              {{ form.academic_year_id(class="form-select") }}
+            </div>
+            <div class="col-12 col-md-6">
+              {{ form.attendance_edit_window_hours.label(class="form-label") }}
+              {{ form.attendance_edit_window_hours(class="form-control", type="number", min=1, max=720) }}
+            </div>
+
+            <div class="col-12 mt-2">
+              <div class="form-check">
+                {{ form.leave_counts_in_denominator(class="form-check-input") }}
+                {{ form.leave_counts_in_denominator.label(class="form-check-label") }}
+                <div class="form-text">
+                  When unchecked (recommended), approved Leave records are excluded from the denominator so medical/official leave does not penalize attendance %.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 d-flex gap-2">
+            {{ form.submit(class="btn btn-primary") }}
+            <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

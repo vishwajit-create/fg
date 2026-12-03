@@ -207,6 +207,162 @@ class CSFMSStandardTestCase(unittest.TestCase):
         self.assertEqual(login_resp.status_code, 200)
         self.assertIn(b'Sign Out', login_resp.data)
 
+    def test_bulk_csv_import_and_student_enrollment_sync(self):
+        dept = Department.query.first()
+        prog = Program(code='BTECH-CS', name='B.Tech CS', department_id=dept.id)
+        ay = AcademicYear(label='2026-27', start_date=date(2026, 7, 1), end_date=date(2027, 6, 30), active=True)
+        db.session.add_all([prog, ay])
+        db.session.flush()
+        sec_a = Section(program_id=prog.id, academic_year_id=ay.id, semester=4, section_name='A')
+        sec_b = Section(program_id=prog.id, academic_year_id=ay.id, semester=4, section_name='B')
+        db.session.add_all([sec_a, sec_b])
+        db.session.commit()
+
+        self.client.post('/auth/login', data={'username': 'testadmin', 'password': 'AdminPass123'}, follow_redirects=True)
+
+        # Download CSV template
+        tmpl = self.client.get('/students/import/template')
+        self.assertEqual(tmpl.status_code, 200)
+        self.assertIn(b'roll_number,full_name', tmpl.data)
+
+        # Bulk import 2 valid students + 1 duplicate
+        import io
+        csv_bytes = (
+            b'roll_number,full_name,program_code,section_name,semester,email,phone,gender,admission_date\n'
+            b'CS101,Aarav Kumar,BTECH-CS,A,4,aarav@college.edu,9999999999,Male,2026-07-01\n'
+            b'CS102,Priya Verma,BTECH-CS,A,4,priya@college.edu,8888888888,Female,2026-07-01\n'
+            b'CS101,Duplicate Student,BTECH-CS,A,4,,,,\n'
+        )
+        resp = self.client.post(
+            '/students/import',
+            data={'csv_file': (io.BytesIO(csv_bytes), 'roster.csv'), 'default_program_id': 0, 'default_section_id': 0},
+            content_type='multipart/form-data',
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b'Imported: 2', resp.data)
+        self.assertIn(b'Skipped: 1', resp.data)
+
+        s1 = Student.query.filter_by(roll_number='CS101').first()
+        self.assertIsNotNone(s1)
+        self.assertEqual(s1.section_id, sec_a.id)
+
+        # Edit student to Section B and verify Enrollment sync
+        edit_resp = self.client.post(f'/students/{s1.id}/edit', data={
+            'roll_number': 'CS101',
+            'full_name': 'Aarav Kumar',
+            'program_id': prog.id,
+            'section_id': sec_b.id,
+            'email': 'aarav@college.edu',
+            'phone': '9999999999',
+            'gender': 'Male',
+            'admission_date': '2026-07-01',
+        }, follow_redirects=True)
+        self.assertEqual(edit_resp.status_code, 200)
+        active_enr = Enrollment.query.filter_by(student_id=s1.id, status='active').all()
+        self.assertEqual(len(active_enr), 1)
+        self.assertEqual(active_enr[0].section_id, sec_b.id)
+
+    def test_locked_reports_subject_matrix_and_leave_policy(self):
+        from app.models import InstitutionSettings
+        dept = Department.query.first()
+        prog = Program(code='CSE-P', name='CSE Program', department_id=dept.id)
+        ay = AcademicYear(label='2026-27', start_date=date(2026, 7, 1), end_date=date(2027, 6, 30), active=True)
+        db.session.add_all([prog, ay])
+        db.session.flush()
+        sec = Section(program_id=prog.id, academic_year_id=ay.id, semester=4, section_name='B')
+        sub1 = Subject(code='CS401', title='Algorithms', program_id=prog.id, semester=4)
+        sub2 = Subject(code='CS402', title='DBMS', program_id=prog.id, semester=4)
+        db.session.add_all([sec, sub1, sub2])
+        db.session.flush()
+        st1 = Student(roll_number='R001', full_name='High Att', program_id=prog.id, section_id=sec.id, admission_date=date(2026, 7, 1))
+        st2 = Student(roll_number='R002', full_name='Low Att', program_id=prog.id, section_id=sec.id, admission_date=date(2026, 7, 1))
+        db.session.add_all([st1, st2])
+        db.session.flush()
+
+        # Session 1 (locked): R001 present, R002 absent
+        sess1 = AttendanceSession(section_id=sec.id, subject_id=sub1.id, faculty_id=self.fac.id,
+                                  session_date=date.today(), session_label='1', status='locked')
+        # Session 2 (submitted): R001 leave, R002 absent
+        sess2 = AttendanceSession(section_id=sec.id, subject_id=sub2.id, faculty_id=self.fac.id,
+                                  session_date=date.today(), session_label='2', status='submitted')
+        db.session.add_all([sess1, sess2])
+        db.session.flush()
+
+        db.session.add_all([
+            AttendanceRecord(session_id=sess1.id, student_id=st1.id, status='present', marked_by=self.admin.id),
+            AttendanceRecord(session_id=sess1.id, student_id=st2.id, status='absent', marked_by=self.admin.id),
+            AttendanceRecord(session_id=sess2.id, student_id=st1.id, status='leave', marked_by=self.admin.id),
+            AttendanceRecord(session_id=sess2.id, student_id=st2.id, status='absent', marked_by=self.admin.id),
+        ])
+        db.session.add(InstitutionSettings(institution_name='SPNREC Araria', leave_counts_in_denominator=False))
+        db.session.commit()
+
+        self.client.post('/auth/login', data={'username': 'testadmin', 'password': 'AdminPass123'}, follow_redirects=True)
+
+        # Locked session must appear in attendance report and leave excluded -> R001 is 100.0%
+        att_resp = self.client.get(f'/reports/attendance?section_id={sec.id}')
+        self.assertEqual(att_resp.status_code, 200)
+        self.assertIn(b'R001', att_resp.data)
+        self.assertIn(b'100.0%', att_resp.data)
+
+        # Subject matrix shortage_only=1 should show R002 (0.0%) and hide R001 (100.0%)
+        mat_resp = self.client.get(f'/reports/subject-matrix?section_id={sec.id}&shortage_only=1')
+        self.assertEqual(mat_resp.status_code, 200)
+        self.assertIn(b'R002', mat_resp.data)
+        self.assertNotIn(b'R001', mat_resp.data)
+
+        # Student detail page shows subject-wise summary
+        det_resp = self.client.get(f'/students/{st1.id}')
+        self.assertEqual(det_resp.status_code, 200)
+        self.assertIn(b'CS401', det_resp.data)
+
+    def test_academic_edits_settings_and_cascade_delete(self):
+        self.client.post('/auth/login', data={'username': 'testadmin', 'password': 'AdminPass123'}, follow_redirects=True)
+
+        # Update Institution Settings
+        set_resp = self.client.post('/admin/settings', data={
+            'institution_name': 'SPNREC Araria Official',
+            'short_name': 'SPNREC',
+            'attendance_edit_window_hours': 48,
+        }, follow_redirects=True)
+        self.assertEqual(set_resp.status_code, 200)
+        self.assertIn(b'SPNREC Araria Official', set_resp.data)
+
+        # Create and edit program + subject, then cascade delete department
+        dept = Department(code='ECE', name='Electronics')
+        db.session.add(dept)
+        db.session.flush()
+        prog = Program(code='BTECH-ECE', name='B.Tech ECE', department_id=dept.id, duration_years=4)
+        db.session.add(prog)
+        db.session.flush()
+        subj = Subject(code='EC101', title='Circuits', program_id=prog.id, semester=1, credits=4)
+        db.session.add(subj)
+        db.session.commit()
+
+        edit_prog = self.client.post(f'/academic/programs/{prog.id}/edit', data={
+            'code': 'BTECH-ECE',
+            'name': 'B.Tech ECE Updated',
+            'department_id': dept.id,
+            'duration_years': 4,
+        }, follow_redirects=True)
+        self.assertEqual(edit_prog.status_code, 200)
+        self.assertIn(b'B.Tech ECE Updated', edit_prog.data)
+
+        edit_subj = self.client.post(f'/academic/subjects/{subj.id}/edit', data={
+            'code': 'EC101',
+            'title': 'Basic Circuits',
+            'program_id': prog.id,
+            'semester': 1,
+            'credits': 3,
+        }, follow_redirects=True)
+        self.assertEqual(edit_subj.status_code, 200)
+        self.assertIn(b'Basic Circuits', edit_subj.data)
+
+        del_dept = self.client.post(f'/academic/departments/{dept.id}/delete', follow_redirects=True)
+        self.assertEqual(del_dept.status_code, 200)
+        self.assertIsNone(Department.query.filter_by(code='ECE').first())
+
 
 if __name__ == '__main__':
     unittest.main()

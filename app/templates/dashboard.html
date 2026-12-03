@@ -3,7 +3,12 @@
 
 {% block content %}
 <div class="page-header d-flex align-items-center justify-content-between">
-  <h1><i class="fa fa-home me-2"></i>Dashboard</h1>
+  <div>
+    <h1><i class="fa fa-home me-2"></i>Dashboard</h1>
+    {% if dept_name %}
+    <div class="text-muted small">{{ dept_name }}</div>
+    {% endif %}
+  </div>
   <span class="text-muted small">{{ now.strftime('%d %B %Y') if now else '' }}</span>
 </div>
 
@@ -13,21 +18,16 @@
     <div class="card stat-card p-3">
       <div class="stat-icon text-muted mb-1"><i class="fa fa-users"></i></div>
       <div class="stat-value">{{ active_students }}</div>
-      <div class="stat-label">Active Students</div>
+      <div class="stat-label">{% if dept_name %}Dept. Students{% else %}Active Students{% endif %}</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
     <div class="card stat-card p-3" style="border-left-color:#b8960c;">
       <div class="stat-icon text-muted mb-1"><i class="fa fa-id-card-o"></i></div>
       <div class="stat-value" style="color:#b8960c;">{{ active_faculty }}</div>
-      <div class="stat-label">Active Faculty</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card stat-card p-3" style="border-left-color:#198754;">
-      <div class="stat-icon text-muted mb-1"><i class="fa fa-university"></i></div>
-      <div class="stat-value" style="color:#198754;">{{ departments }}</div>
-      <div class="stat-label">Departments</div>
+      <div class="stat-label">
+        {% if current_user.is_faculty() %}My Subjects{% elif dept_name %}Dept. Faculty{% else %}Active Faculty{% endif %}
+      </div>
     </div>
   </div>
   <div class="col-6 col-md-3">
@@ -37,7 +37,61 @@
       <div class="stat-label">Today&#39;s Registers</div>
     </div>
   </div>
+  <div class="col-6 col-md-3">
+    <a href="{{ url_for('reports.subject_matrix', shortage_only='1') }}" class="text-decoration-none">
+      <div class="card stat-card p-3" style="border-left-color:#dc3545;">
+        <div class="stat-icon text-muted mb-1"><i class="fa fa-exclamation-triangle"></i></div>
+        <div class="stat-value" style="color:#dc3545;">{{ shortage_count }}</div>
+        <div class="stat-label">Below 75% Attendance</div>
+      </div>
+    </a>
+  </div>
 </div>
+
+<!-- Faculty quick-mark classes -->
+{% if current_user.is_faculty() %}
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="fa fa-chalkboard me-1"></i> My Teaching Assignments &mdash; Quick Mark Today</span>
+    <a href="{{ url_for('attendance.index') }}" class="btn btn-sm btn-outline-light">All Options</a>
+  </div>
+  <div class="card-body p-0">
+    {% if my_assignments %}
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Section</th>
+            <th>Subject</th>
+            <th>Academic Year</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in my_assignments %}
+          <tr>
+            <td class="fw-semibold">{{ a.section.display_name }}</td>
+            <td>{{ a.subject.code }} &mdash; {{ a.subject.title }}</td>
+            <td>{{ a.academic_year.label }}</td>
+            <td class="text-end">
+              <a href="{{ url_for('attendance.open_register', assignment_id=a.id, session_date=now.isoformat(), session_label='1') }}"
+                 class="btn btn-sm btn-primary">
+                <i class="fa fa-check-square-o me-1"></i> Mark Today (P1)
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="p-4 text-center text-muted">
+      No teaching assignments linked to your account yet. Contact the administrator.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
 
 <!-- Quick actions -->
 {% if current_user.is_admin() %}
@@ -49,17 +103,23 @@
         <a href="{{ url_for('students.add') }}" class="btn btn-outline-primary btn-sm">
           <i class="fa fa-user-plus"></i> Add Student
         </a>
+        <a href="{{ url_for('students.import_csv') }}" class="btn btn-outline-primary btn-sm">
+          <i class="fa fa-upload"></i> Bulk Import Students
+        </a>
         <a href="{{ url_for('faculty.add') }}" class="btn btn-outline-primary btn-sm">
-          <i class="fa fa-user-plus"></i> Add Faculty
+          <i class="fa fa-id-card-o"></i> Add Faculty
         </a>
         <a href="{{ url_for('attendance.index') }}" class="btn btn-outline-primary btn-sm">
           <i class="fa fa-check-square-o"></i> Mark Attendance
         </a>
-        <a href="{{ url_for('reports.attendance_report') }}" class="btn btn-outline-secondary btn-sm">
-          <i class="fa fa-bar-chart"></i> Attendance Report
+        <a href="{{ url_for('reports.subject_matrix') }}" class="btn btn-outline-secondary btn-sm">
+          <i class="fa fa-th"></i> Subject Matrix / &lt;75%
         </a>
         <a href="{{ url_for('faculty.add_assignment') }}" class="btn btn-outline-secondary btn-sm">
           <i class="fa fa-tasks"></i> Assign Faculty
+        </a>
+        <a href="{{ url_for('admin.settings') }}" class="btn btn-outline-secondary btn-sm">
+          <i class="fa fa-cog"></i> Institution Settings
         </a>
       </div>
     </div>

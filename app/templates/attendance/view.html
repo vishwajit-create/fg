@@ -2,12 +2,26 @@
 {% block title %}Attendance Register — View{% endblock %}
 
 {% block content %}
-<div class="page-header d-flex align-items-center gap-3">
-  <a href="{{ url_for('attendance.index') }}" class="btn btn-sm btn-outline-secondary">
-    <i class="bi bi-arrow-left"></i>
-  </a>
-  <h1>Attendance Register</h1>
-  <span class="badge badge-{{ session.status }}">{{ session.status | title }}</span>
+<!-- Print-only Official Letterhead -->
+<div class="print-only text-center mb-3 pb-2 border-bottom border-dark">
+  <h3 class="mb-0" style="font-family:Georgia,serif;">{{ institution_name }}</h3>
+  {% if institution_settings and institution_settings.address %}
+  <div class="small">{{ institution_settings.address }}</div>
+  {% endif %}
+  <h5 class="mt-2 mb-0">Official Class Attendance Register</h5>
+</div>
+
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+  <div class="d-flex align-items-center gap-3">
+    <a href="{{ url_for('attendance.index') }}" class="btn btn-sm btn-outline-secondary no-print">
+      <i class="fa fa-arrow-left"></i>
+    </a>
+    <h1>Attendance Register</h1>
+    <span class="badge badge-{{ session.status }}">{{ session.status | title }}</span>
+  </div>
+  <button type="button" class="btn btn-outline-secondary btn-sm no-print" onclick="window.print()">
+    <i class="fa fa-print me-1"></i> Print Register
+  </button>
 </div>
 
 <div class="card mb-3">
@@ -53,7 +67,7 @@
             </td>
             <td><span class="badge badge-{{ rec.status }}">{{ rec.status | title }}</span>
               {% if rec.correction_note %}
-              <i class="bi bi-exclamation-circle text-warning" title="{{ rec.correction_note }}"></i>
+              <i class="fa fa-exclamation-circle text-warning" title="{{ rec.correction_note }}"></i>
               {% endif %}
             </td>
             <td class="small text-muted">{{ rec.marked_at.strftime('%H:%M') if rec.marked_at else '—' }}</td>
@@ -81,21 +95,45 @@
 <div class="alert alert-info mt-2">No attendance records in this register.</div>
 {% endif %}
 
-<div class="mt-3 d-flex gap-2">
-  {% if session.status == 'draft' %}
+<div class="mt-3 d-flex flex-wrap gap-2 no-print">
+  {% if session.status == 'draft' and can_mark %}
   <a href="{{ url_for('attendance.mark', session_id=session.id) }}" class="btn btn-primary btn-sm">
-    <i class="bi bi-pencil"></i> Continue Marking
+    <i class="fa fa-pencil"></i> Continue Marking
   </a>
+  <form method="post" action="{{ url_for('attendance.delete_session', session_id=session.id) }}"
+        onsubmit="return confirm('Delete this draft register?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-danger btn-sm"><i class="fa fa-trash"></i> Delete Draft</button>
+  </form>
   {% endif %}
   {% if session.status == 'submitted' and current_user.is_admin() %}
   <a href="{{ url_for('attendance.mark', session_id=session.id) }}" class="btn btn-warning btn-sm">
-    <i class="bi bi-pencil-square"></i> Correct Register
+    <i class="fa fa-pencil-square-o"></i> Correct Register
   </a>
   <form method="post" action="{{ url_for('attendance.lock_session', session_id=session.id) }}"
         onsubmit="return confirm('Lock this register permanently?');">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn btn-dark btn-sm"><i class="bi bi-lock"></i> Lock</button>
+    <button class="btn btn-dark btn-sm"><i class="fa fa-lock"></i> Lock</button>
   </form>
   {% endif %}
+  {% if session.status != 'draft' and current_user.is_super_admin() %}
+  <form method="post" action="{{ url_for('attendance.delete_session', session_id=session.id) }}"
+        onsubmit="return confirm('Permanently delete this {{ session.status }} register?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-danger btn-sm"><i class="fa fa-trash"></i> Delete Register</button>
+  </form>
+  {% endif %}
+</div>
+
+<!-- Print-only Official Signature Footer -->
+<div class="print-only mt-5 pt-4">
+  <div class="row text-center">
+    <div class="col-6">
+      <div class="border-top border-dark pt-1 mx-4 small">Signature of Faculty ({{ session.faculty.full_name }})</div>
+    </div>
+    <div class="col-6">
+      <div class="border-top border-dark pt-1 mx-4 small">Signature of HOD / Principal</div>
+    </div>
+  </div>
 </div>
 {% endblock %}
